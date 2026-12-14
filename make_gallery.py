@@ -5,8 +5,10 @@ Called by GitHub Actions after the wallpapers are downloaded; can also
 be run manually:
     python3 make_gallery.py
 
-- Thumbnails go to thumbs/ (400px wide); only images without one are
-  processed
+- Thumbnails go to thumbs/YYYY-MM/ (400px wide, monthly subfolders
+  mirroring pics/); only images without one are processed. Any
+  legacy thumbnail still flat in thumbs/ is moved into its month
+  subfolder on each run, like pics/.
 - The section of README.md between <!-- GALLERY-START --> and
   <!-- GALLERY-END --> is rewritten every run:
   * the latest month is shown expanded as a thumbnail grid
@@ -137,7 +139,8 @@ def table_for(files) -> str:
         date = f"{p.name[:4]}-{p.name[4:6]}-{p.name[6:8]}"
         rel = rel_url(p)
         cells.append(
-            f"[![{date}](thumbs/{quote(p.name)})](pics/{rel})"
+            f"[![{date}](thumbs/{p.name[:4]}-{p.name[4:6]}/"
+            f"{quote(p.name)})](pics/{rel})"
             f"<br>{date} [download 4k]({DL_BASE}{rel})")
     rows = []
     for i in range(0, len(cells), COLS):
@@ -163,11 +166,20 @@ def main() -> int:
                 if not target.exists():
                     target_dir.mkdir(parents=True, exist_ok=True)
                     p.rename(target)
+    # Same legacy tidy-up for thumbnails: thumbs/YYYY-MM/.
+    for t in sorted(THUMBS.glob("*.jpg")):
+        if len(t.name) >= 6 and t.name[:6].isdigit():
+            target_dir = THUMBS / f"{t.name[:4]}-{t.name[4:6]}"
+            target = target_dir / t.name
+            if not target.exists():
+                target_dir.mkdir(parents=True, exist_ok=True)
+                t.rename(target)
     files = sorted(PICS.rglob("*.jpg"), reverse=True) if PICS.exists() else []
     for p in files:
-        t = THUMBS / p.name
+        t = THUMBS / f"{p.name[:4]}-{p.name[4:6]}" / p.name
         if t.exists() and t.stat().st_size > 5_000:
             continue
+        t.parent.mkdir(parents=True, exist_ok=True)
         with Image.open(p) as im:
             im = im.convert("RGB")
             w, h = im.size
